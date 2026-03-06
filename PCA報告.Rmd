@@ -1,0 +1,261 @@
+---
+title: "Untitled"
+author: "黃柏翰"
+date: "2025-06-05"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## R Markdown
+
+This is an R Markdown document. Markdown is a simple formatting syntax for authoring HTML, PDF, and MS Word documents. For more details on using R Markdown see <http://rmarkdown.rstudio.com>.
+
+When you click the **Knit** button a document will be generated that includes both content as well as the output of any embedded R code chunks within the document. You can embed an R code chunk like this:
+
+```{r}
+data <- read.csv("C:\\多變量分析\\gym_members_exercise_tracking.csv")
+# 1. 編碼 Gender
+data$Gender <- ifelse(data$Gender == "Male", 1, 0)
+
+# 2. 將 Workout_Type 編碼為 1 到 4
+data$Workout_Type <- factor(data$Workout_Type, 
+                           levels = c("Yoga", "HIIT", "Cardio", "Strength"),
+                           labels = c(1, 2, 3, 4))
+data$Workout_Type <- as.numeric(data$Workout_Type)
+# 3. 標準化數值欄位
+# 檢查前 15 列是否為數值型（排除 ID）
+numeric_cols <- sapply(data[, 1:15], is.numeric)
+data_numeric <- data[, 1:15]
+# 標準化前 15 列
+data_preprocessed <- as.data.frame(scale(data_numeric))
+
+# 合併第 16 列 (ID)，直接使用原始值
+#data_preprocessed <- cbind(data_standardized, data[, 16])
+
+# 確認第 16 列名稱
+#colnames(data_preprocessed)[16] <- "ID"
+```
+
+```{r}
+R <- cor(data_preprocessed)
+print(round(R, 4))
+library(corrplot)
+corrplot(R, method = "circle")
+```
+
+
+```{r}
+pca_result <- prcomp(data_preprocessed, center = FALSE, scale. = FALSE)
+num <- data$ID
+#print(pca_result)
+
+summary_pca <- summary(pca_result)
+#print(summary_pca)
+
+eigenvalues <- pca_result$sdev^2
+eigenvectors <- pca_result$rotation
+
+#cat("eigenvalues:\n")
+#print(eigenvalues)
+#cat("eigenvectors:\n")
+print(round(eigenvectors, 5))
+
+#print(pca_result$sdev)
+```
+
+## Including Plots
+
+You can also embed plots, for example:
+
+```{r}
+pc1_loadings <- pca_result$rotation[, 1]
+pc2_loadings <- pca_result$rotation[, 2]
+
+cat("第一主成分:\n")
+print(pc1_loadings)
+cat("第二主成分:\n")
+print(pc2_loadings)
+```
+
+
+```{r}
+variance_explained <- eigenvalues / sum(eigenvalues)
+cumulative_variance <- cumsum(variance_explained)
+
+table_d <- data.frame(
+  Component = c("PC1", "PC2", "PC3", "PC4"),
+  Variance_Percentage = variance_explained[1:4] * 100,
+  Cumulative_Percentage = cumulative_variance[1:4] * 100
+)
+print(table_d)
+```
+```{r}
+library(ggplot2)
+ cum_exp <- data.frame(id = seq(length(cumulative_variance)), cum = cumulative_variance)
+ ggplot(data = cum_exp, aes(x = id, y = cum)) +
+ geom_line(linetype = "dashed")+
+ ggtitle("Scree Plot") +
+ xlab("Order") + ylab("Cumulated Explained Percentages") +
+ theme(plot.title = element_text(hjust = 0.5)) +
+ geom_point()
+```
+
+
+```{r}
+# 假設 pca_result 和 num 已定義
+pc_scores <- pca_result$x[, 1:4]
+
+# 創建包含 ID 和 PC 分數的數據幀
+ranked_data <- data.frame(ID = num, PC4 = pc_scores[, 4])
+
+# 按 PC1 從大到小排序
+ranked_data <- ranked_data[order(ranked_data$PC4, decreasing = TRUE), ]
+
+# 顯示按 PC1 排序的前 6 行
+print(head(ranked_data, 6))
+```
+```{r}
+# correlation between PCs and variables
+ r <- cor(data_preprocessed, pc_scores)
+ # correlation of the two most important PCs and variables
+ r1 <- r[, 1:4]
+ print(round(r1, 4))
+```
+
+
+```{r}
+plot(pca_result$x[, 1:2], type = "n", xlab = 'PC1', ylab = 'PC2')
+text(pca_result$x[, 1:2], labels = data$ID)  # 用 ID 作為標籤
+```
+
+```{r}
+screeplot(pca_result, type = 'line', main = "")
+```
+
+
+```{r}
+# 提取 PC 分數
+pc_scores <- pca_result$x[, 1:4]
+
+# 創建數據幀
+plot_data <- data.frame(
+  PC1 = pc_scores[, 1],
+  PC2 = pc_scores[, 2],
+  ID = data$ID,
+  Gender = data$Gender,  # 0 = Female, 1 = Male
+  Workout_Type = data$Workout_Type  # 1 = Yoga, 2 = HIIT, 3 = Cardio, 4 = Strength
+)
+
+# 繪製散點圖
+library(ggplot2)
+ggplot(plot_data, aes(x = PC1, y = PC2, color = factor(Gender), shape = factor(Workout_Type))) +
+  geom_point(size = 3) +
+  geom_text(aes(label = ID), vjust = -0.5, size = 3) +  # 添加 ID 標籤
+  scale_color_manual(values = c("blue", "red"), labels = c("Female", "Male")) +  # 自定義顏色
+  scale_shape_manual(values = c(15, 16, 17, 18)) +  # 自定義形狀
+  labs(title = "PC1 vs PC2", x = "PC1", y = "PC2", color = "Gender", shape = "Workout Type") +
+  theme_minimal() +
+  theme(plot.title = element_text(hjust = 0.5))
+```
+```{r}
+ggplot(plot_data, aes(x = PC1, y = pc_scores[, 3], color = factor(Gender), shape = factor(Workout_Type))) +
+  geom_point(size = 3) +
+  geom_text(aes(label = ID), vjust = -0.5, size = 3) +
+  scale_color_manual(values = c("blue", "red"), labels = c("Female", "Male")) +
+  scale_shape_manual(values = c(15, 16, 17, 18)) +
+  labs(title = "PC1 vs PC3 Scatter Plot", x = "PC1", y = "PC3", color = "Gender", shape = "Workout Type") +
+  theme_minimal() +
+  theme(plot.title = element_text(hjust = 0.5))
+```
+```{r}
+ggplot(plot_data, aes(x = PC1, y = pc_scores[, 4], color = factor(Gender), shape = factor(Workout_Type))) +
+  geom_point(size = 3) +
+  geom_text(aes(label = ID), vjust = -0.5, size = 3) +
+  scale_color_manual(values = c("blue", "red"), labels = c("Female", "Male")) +
+  scale_shape_manual(values = c(15, 16, 17, 18)) +
+  labs(title = "PC1 vs PC4 Scatter Plot", x = "PC1", y = "PC4", color = "Gender", shape = "Workout Type") +
+  theme_minimal() +
+  theme(plot.title = element_text(hjust = 0.5))
+```
+
+
+```{r}
+# 假設 pca_result 和 data 已定義
+pc_scores <- pca_result$x[, 1:4]  # 提取 PC1 到 PC4 分數
+plot_data <- data.frame(
+  PC1 = pc_scores[, 1],
+  PC2 = pc_scores[, 2],
+  PC3 = pc_scores[, 3],
+  PC4 = pc_scores[, 4],
+  Gender = data$Gender,  # 0 = Female, 1 = Male
+  Workout_Type = data$Workout_Type  # 1 = Yoga, 2 = HIIT, 3 = Cardio, 4 = Strength
+)
+
+# 自定義顏色和形狀
+colors <- c("blue", "red")[plot_data$Gender + 1]  # Female = blue, Male = red (與圖片匹配)
+shapes <- c(15, 16, 17, 18)[plot_data$Workout_Type]  # 不同形狀代表不同 Workout_Type
+
+# 顯著增加邊距，確保右上角有空間
+par(mar = c(5, 4, 6, 6) + 0.1)  # 增加上邊距 (6) 和右邊距 (6)
+
+# 繪製成對散點圖
+pairs(pc_scores[, 1:4], 
+      labels = c("PC1", "PC2", "PC3", "PC4"),
+      col = colors,  # 根據 Gender 著色
+      pch = shapes,  # 根據 Workout_Type 設定形狀
+      main = "Pairs Plot of PC1 to PC4")
+
+# 添加圖例在右上角，帶邊框
+legend("topright", 
+       legend = c("Female", "Male", "Yoga", "HIIT", "Cardio", "Strength"),
+       col = c("blue", "red", rep(NA, 4)),  # 匹配圖片顏色
+       pch = c(NA, NA, 15, 16, 17, 18),  # 形狀對應 Workout_Type
+       cex = 0.8,  # 圖例大小
+       title = "Gender\nWorkout Type",  # 兩行標題
+       bty = "o",  # 添加矩形邊框
+       inset = c(-0.1, -0.1))  # 微調位置
+
+# 重置邊距
+par(mar = c(5, 4, 4, 2) + 0.1)
+```
+
+```{r}
+# 假設 pca_result 已從 prcomp() 生成
+# 提取變量名稱（前 15 列，因 ID 未參與 PCA）
+variable_names <- colnames(data_preprocessed)  # 應為前 15 列的變量名
+
+# 生成 biplot
+biplot(pca_result, 
+       xlabs = data$ID,  # 使用 ID 作為樣本標籤
+       ylab = "PC2",     # Y 軸標籤
+       xlab = "PC1",     # X 軸標籤
+       main = " ",  # 圖標題
+       cex = 0.65,        # 文字大小
+       col = c("blue", "red")[data$Gender + 1])  # 根據 Gender 著色樣本點
+
+```
+
+```{r}
+# 安裝並載入 psych 套件
+# install.packages("psych")
+library(psych)
+
+# 執行包含 Varimax 旋轉的 PCA
+# nfactors 就是你想保留的主成分數量 (例如 4)
+pca_rotated <- principal(data_preprocessed, nfactors = 4, rotate = "promax")
+
+# 印出旋轉後的負載量矩陣
+# RC1, RC2... 代表 Rotated Component
+#cat("\n--- Rotated Component Loadings (Varimax) ---\n")
+print(pca_rotated$loadings, cutoff = 0) # cutoff=0 顯示所有數值
+```
+```{r}
+rc_scores <- predict(pca_rotated, data_preprocessed)
+rc_ranked <- data.frame(ID = num, RC4 = rc_scores[, 3])
+rc_ranked <- rc_ranked[order(rc_ranked$RC4, decreasing = TRUE), ]
+print(head(rc_ranked, 6))
+```
+
